@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Driver & Guide Commission Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+        .live-dot {
+            animation: pulseDot 1.6s infinite ease-in-out;
+        }
+        /* Hide scrollbars on horizontal filter chips */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen pb-24">
+
+    <!-- ========================================== -->
+    <!-- TOP HEADER                                 -->
+    <!-- ========================================== -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-200 shrink-0">
+                <i class="fa-solid fa-car-side text-base"></i>
+            </div>
+            <div class="min-w-0">
+                <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight truncate">Driver & Guide App</h1>
+                <div id="syncStatus" class="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600">
+                    <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-500 live-dot"></span>
+                    <span id="syncText" class="truncate">Local Mode</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+            <button onclick="openFirebaseModal()" class="h-9 px-2.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 font-bold text-xs flex items-center gap-1.5 active:scale-95 transition">
+                <i class="fa-solid fa-fire-flame-curved"></i>
+                <span>Firebase Setup</span>
+            </button>
+            <button onclick="openBackupModal()" title="Backup / Share JSON" class="h-9 px-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-xs flex items-center gap-1 active:scale-95 transition">
+                <i class="fa-solid fa-file-export"></i>
+                <span class="hidden sm:inline">Backup</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Rules Error Banner (shown only on Firestore permission/rules error) -->
+    <div id="rulesErrorBanner" class="hidden max-w-2xl mx-auto mt-3 px-4">
+        <div class="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-3.5 text-xs space-y-2 shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+                <div class="font-bold flex items-center gap-1.5">
+                    <i class="fa-solid fa-triangle-exclamation text-rose-600"></i>
+                    <span>Firestore Rules Error (Permission Denied)</span>
+                </div>
+                <button onclick="openFirebaseModal()" class="underline font-bold text-rose-700 shrink-0">Fix Rules</button>
+            </div>
+            <p class="text-[11px] text-rose-700">Firebase Console → Firestore Database → Rules me ye rule paste karke <b>Publish</b> karein:</p>
+            <pre class="bg-slate-900 text-emerald-300 p-2.5 rounded-xl text-[10px] overflow-x-auto">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if true;
+    }
+  }
+}</pre>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MAIN CONTENT                               -->
+    <!-- ========================================== -->
+    <main class="max-w-2xl mx-auto px-4 pt-4 space-y-4">
+
+        <!-- TAB 1: DRIVERS / GUIDES -->
+        <section id="tabDrivers" class="space-y-4">
+            <div class="bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-3xl p-4 shadow-lg shadow-blue-200/70 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-[11px] uppercase tracking-wider font-semibold text-blue-100">Driver / Guide</p>
+                    <h2 class="text-lg font-extrabold leading-snug">Naya Driver / Guide</h2>
+                    <p class="text-xs text-blue-100 mt-0.5">Sirf photo click karein—naam/phone optional hai.</p>
+                </div>
+                <button onclick="openAddDriverModal()" class="bg-white text-blue-700 hover:bg-blue-50 font-extrabold px-4 py-3 rounded-2xl shadow-md flex items-center gap-2 shrink-0 active:scale-95 transition">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>+ Add</span>
+                </button>
+            </div>
+
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 text-sm"></i>
+                <input id="driverSearchInput" type="text" oninput="renderDrivers()" placeholder="Search Driver / Guide naam, phone ya note..." class="w-full bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm">
+            </div>
+
+            <div class="flex items-center justify-between px-1">
+                <h3 id="driversCountLabel" class="text-xs font-extrabold uppercase tracking-wider text-slate-500">All Drivers / Guides (0)</h3>
+                <span class="text-[11px] text-slate-400">Tap karein customers dekhne ke liye</span>
+            </div>
+
+            <div id="driversListContainer" class="space-y-3"></div>
+        </section>
+
+        <!-- TAB 2: CUSTOMERS -->
+        <section id="tabCustomers" class="hidden space-y-4">
+            <div class="bg-gradient-to-br from-emerald-600 to-teal-700 text-white rounded-3xl p-4 shadow-lg shadow-emerald-200/70 flex items-center justify-between gap-3">
+                <div>
+                    <p class="text-[11px] uppercase tracking-wider font-semibold text-emerald-100">Customers</p>
+                    <h2 class="text-lg font-extrabold leading-snug">Naya Customer</h2>
+                    <p class="text-xs text-emerald-100 mt-0.5">Driver/Guide link karna optional hai.</p>
+                </div>
+                <button onclick="openAddCustomerModal(null)" class="bg-white text-emerald-700 hover:bg-emerald-50 font-extrabold px-4 py-3 rounded-2xl shadow-md flex items-center gap-2 shrink-0 active:scale-95 transition">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>+ Add</span>
+                </button>
+            </div>
+
+            <div class="relative">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 text-sm"></i>
+                <input id="customerSearchInput" type="text" oninput="renderCustomersTab()" placeholder="Search Customer ya linked Driver..." class="w-full bg-white border border-slate-200 rounded-2xl pl-10 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-sm">
+            </div>
+
+            <div class="flex items-center justify-between px-1">
+                <h3 id="customersCountLabel" class="text-xs font-extrabold uppercase tracking-wider text-slate-500">All Customers (0)</h3>
+                <span class="text-[11px] text-slate-400">Linked Driver badge dikhega</span>
+            </div>
+
+            <div id="customersTabContainer" class="space-y-3"></div>
+        </section>
+
+        <!-- TAB 3: ALL PHOTOS & COMMISSION % -->
+        <section id="tabGallery" class="hidden space-y-4">
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Rate</p>
+                    <p id="summaryTotalRate" class="text-xl font-extrabold text-slate-900 mt-1">₹0</p>
+                </div>
+                <div class="bg-emerald-600 text-white rounded-2xl p-3.5 shadow-md shadow-emerald-200">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-emerald-100">Total Commission</p>
+                    <p id="summaryTotalCommission" class="text-xl font-extrabold mt-1">₹0</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <button id="filterAll" onclick="setGalleryFilter('all')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white shrink-0 transition">Sabhi (All)</button>
+                <button id="filterDrivers" onclick="setGalleryFilter('drivers')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 shrink-0 transition">Drivers / Guides</button>
+                <button id="filterCustomers" onclick="setGalleryFilter('customers')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 shrink-0 transition">Customers</button>
+            </div>
+
+            <div id="galleryGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5"></div>
+        </section>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- BOTTOM NAVIGATION (3 TABS)                 -->
+    <!-- ========================================== -->
+    <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur border-t border-slate-200 px-2 py-1.5">
+        <div class="max-w-2xl mx-auto grid grid-cols-3 gap-1">
+            <button id="navDrivers" onclick="switchTab('drivers')" class="flex flex-col items-center justify-center py-2 rounded-2xl text-blue-600 bg-blue-50 font-bold text-xs transition">
+                <i class="fa-solid fa-id-card text-base mb-0.5"></i>
+                <span>Drivers / Guides</span>
+            </button>
+            <button id="navCustomers" onclick="switchTab('customers')" class="flex flex-col items-center justify-center py-2 rounded-2xl text-slate-500 hover:bg-slate-50 font-semibold text-xs transition">
+                <i class="fa-solid fa-users text-base mb-0.5"></i>
+                <span>Customers</span>
+            </button>
+            <button id="navGallery" onclick="switchTab('gallery')" class="flex flex-col items-center justify-center py-2 rounded-2xl text-slate-500 hover:bg-slate-50 font-semibold text-xs transition">
+                <i class="fa-solid fa-percent text-base mb-0.5"></i>
+                <span>All Photos & %</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- MODAL: ADD DRIVER / GUIDE                  -->
+    <!-- ========================================== -->
+    <div id="modalAddDriver" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Naya Driver / Guide</h3>
+                    <p class="text-xs text-slate-500">Sab text optional hai—sirf photo se bhi save hoga</p>
+                </div>
+                <button onclick="closeModal('modalAddDriver')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <label class="block cursor-pointer">
+                <div id="driverPhotoPreviewBox" class="w-full h-52 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/60 flex flex-col items-center justify-center overflow-hidden relative">
+                    <i class="fa-solid fa-camera text-3xl text-blue-600 mb-2"></i>
+                    <span class="text-sm font-bold text-blue-700">Rear Camera Se Photo Click Karein</span>
+                    <span class="text-[11px] text-blue-500 mt-0.5">Auto compress (max 640px)</span>
+                </div>
+                <input id="driverCameraInput" type="file" accept="image/*" capture="environment" onchange="handlePhotoCapture(this, 'driver')" class="hidden">
+            </label>
+
+            <div class="space-y-3">
+                <input id="driverNameInput" type="text" placeholder="Naam (Optional)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input id="driverPhoneInput" type="tel" placeholder="Phone Number (Optional)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <input id="driverNoteInput" type="text" placeholder="Notes / Gaadi No. (Optional)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+
+            <button id="btnSaveDriver" onclick="saveDriver()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3.5 rounded-2xl shadow-lg shadow-blue-200 flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                <i class="fa-solid fa-check"></i>
+                <span>Save Driver / Guide</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: DRIVER DETAIL & LINKED CUSTOMERS    -->
+    <!-- ========================================== -->
+    <div id="modalDriverDetail" class="fixed inset-0 z-40 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-slate-50 w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="bg-white border-b border-slate-200 p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div id="detailDriverAvatar" class="w-14 h-14 rounded-2xl bg-slate-200 overflow-hidden shrink-0 flex items-center justify-center"></div>
+                    <div class="min-w-0">
+                        <h3 id="detailDriverName" class="text-base font-extrabold text-slate-900 truncate">Driver</h3>
+                        <p id="detailDriverMeta" class="text-xs text-slate-500 truncate"></p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modalDriverDetail')" class="w-9 h-9 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-4 overflow-y-auto space-y-3 flex-1">
+                <div class="flex items-center justify-between">
+                    <h4 id="detailCustomersTitle" class="text-xs font-extrabold uppercase tracking-wider text-slate-500">Iske Sath Aaye Customers (0)</h4>
+                    <button onclick="openAddCustomerModal(selectedDriverId)" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow flex items-center gap-1.5 active:scale-95 transition">
+                        <i class="fa-solid fa-camera"></i>
+                        <span>+ Add Customer</span>
+                    </button>
+                </div>
+                <div id="detailCustomersList" class="space-y-2.5"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: ADD CUSTOMER                        -->
+    <!-- ========================================== -->
+    <div id="modalAddCustomer" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Naya Customer</h3>
+                    <p class="text-xs text-slate-500">Sab text & driver selection optional hai</p>
+                </div>
+                <button onclick="closeModal('modalAddCustomer')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <label class="block cursor-pointer">
+                <div id="customerPhotoPreviewBox" class="w-full h-52 rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 flex flex-col items-center justify-center overflow-hidden relative">
+                    <i class="fa-solid fa-camera text-3xl text-emerald-600 mb-2"></i>
+                    <span class="text-sm font-bold text-emerald-700">Rear Camera Se Photo Click Karein</span>
+                    <span class="text-[11px] text-emerald-500 mt-0.5">Auto compress (max 640px)</span>
+                </div>
+                <input id="customerCameraInput" type="file" accept="image/*" capture="environment" onchange="handlePhotoCapture(this, 'customer')" class="hidden">
+            </label>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-[11px] font-bold text-slate-500 mb-1">Linked Driver / Guide (Optional)</label>
+                    <select id="customerDriverSelect" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></select>
+                </div>
+                <input id="customerNameInput" type="text" placeholder="Customer Naam (Optional)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                <input id="customerNoteInput" type="text" placeholder="Notes / Group Size (Optional)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </div>
+
+            <button id="btnSaveCustomer" onclick="saveCustomer()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold py-3.5 rounded-2xl shadow-lg shadow-emerald-200 flex items-center justify-center gap-2 active:scale-[0.98] transition">
+                <i class="fa-solid fa-check"></i>
+                <span>Save Customer</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: FIREBASE SETUP                      -->
+    <!-- ========================================== -->
+    <div id="modalFirebase" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-3.5 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Firebase Setup</h3>
+                    <p class="text-xs text-slate-500">firebaseConfig JSON ya JS object paste karein</p>
+                </div>
+                <button onclick="closeModal('modalFirebase')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <textarea id="firebaseConfigInput" rows="9" class="w-full bg-slate-900 text-emerald-300 font-mono text-xs rounded-2xl p-3.5 focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder='{
+  "apiKey": "...",
+  "authDomain": "...",
+  "projectId": "..."
+}'></textarea>
+
+            <div class="flex items-center gap-2">
+                <button onclick="connectFirebaseFromModal()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-extrabold py-3 rounded-xl shadow flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i class="fa-solid fa-plug"></i>
+                    <span>Connect & Sync</span>
+                </button>
+                <button onclick="disconnectFirebaseToLocal()" class="px-4 py-3 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 font-bold text-xs active:scale-95 transition">
+                    Local Mode
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: BACKUP EXPORT / IMPORT              -->
+    <!-- ========================================== -->
+    <div id="modalBackup" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-extrabold text-slate-900">Backup & Share (.json)</h3>
+                    <p class="text-xs text-slate-500">Drivers, Customers aur Commissions ka backup</p>
+                </div>
+                <button onclick="closeModal('modalBackup')" class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <button onclick="exportBackupJSON()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 rounded-xl shadow flex items-center justify-center gap-2 active:scale-95 transition">
+                <i class="fa-solid fa-download"></i>
+                <span>Export Backup File</span>
+            </button>
+
+            <label class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold py-3.5 rounded-xl flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition">
+                <i class="fa-solid fa-upload"></i>
+                <span>Import Backup File</span>
+                <input type="file" accept=".json,application/json" onchange="importBackupJSON(this)" class="hidden">
+            </label>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: FULL PHOTO VIEWER                   -->
+    <!-- ========================================== -->
+    <div id="modalPhotoViewer" onclick="closeModal('modalPhotoViewer')" class="fixed inset-0 z-50 hidden bg-black/95 flex items-center justify-center p-4">
+        <button class="absolute top-5 right-5 w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center text-lg">
+            <i class="fa-solid fa-xmark"></i>
+        </button>
+        <img id="fullPhotoImg" src="" alt="Full View" class="max-w-full max-h-[85vh] rounded-xl object-contain" onclick="event.stopPropagation()">
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toastBox" class="fixed top-20 inset-x-0 z-50 pointer-events-none flex justify-center px-4">
+        <div id="toastMsg" class="hidden bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-xl"></div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- FIREBASE v10.x MODULAR SDK + APP LOGIC     -->
+    <!-- ========================================== -->
+    <script type="module">
+        import { initializeApp, deleteApp, getApps } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+        import {
+            getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot
+        } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+        // Default config provided by user (can be overridden & saved via Firebase Setup modal)
+        const DEFAULT_FIREBASE_CONFIG = {
+            apiKey: "AIzaSyCgtGZkxKc1okMlRRBFdeAQZuqj1V8_1aA",
+            authDomain: "data-tracker-b5a16.firebaseapp.com",
+            projectId: "data-tracker-b5a16",
+            storageBucket: "data-tracker-b5a16.firebasestorage.app",
+            messagingSenderId: "10664093156",
+            appId: "1:10664093156:web:098c7bb82574538aca13f1",
+            measurementId: "G-H12TY8LJ5Q"
+        };
+
+        const LS_CONFIG_KEY = 'dg_firebase_config_v1';
+        const LS_MODE_KEY = 'dg_force_local_v1';
+        const LS_DATA_KEY = 'dg_tracker_data_v1';
+
+        let db = null;
+        let unsubDrivers = null;
+        let unsubCustomers = null;
+        let unsubCommissions = null;
+        let isLiveSync = false;
+
+        let drivers = [];
+        let customers = [];
+        let commissions = {}; // map: { [itemKey]: { rate: number, percent: number, commission: number } }
+
+        let currentTab = 'drivers';
+        let galleryFilter = 'all';
+        let selectedDriverId = null;
+        let tempDriverPhoto = '';
+        let tempCustomerPhoto = '';
+        const saveTimers = {};
+
+        // ------------------------------------------
+        // CACHE / LOCALSTORAGE HELPERS
+        // ------------------------------------------
+        function loadLocalCache() {
+            try {
+                const raw = JSON.parse(localStorage.getItem(LS_DATA_KEY) || '{}');
+                drivers = Array.isArray(raw.drivers) ? raw.drivers : [];
+                customers = Array.isArray(raw.customers) ? raw.customers : [];
+                commissions = (raw.commissions && typeof raw.commissions === 'object') ? raw.commissions : {};
+            } catch (e) {
+                drivers = [];
+                customers = [];
+                commissions = {};
+            }
+        }
+
+        function saveLocalCache() {
+            try {
+                localStorage.setItem(LS_DATA_KEY, JSON.stringify({ drivers, customers, commissions }));
+            } catch (e) {
+                showToast("Phone storage full! Purani photos delete karein.");
+            }
+        }
+
+        function setStatusBadge(mode) {
+            const dot = document.getElementById('syncDot');
+            const text = document.getElementById('syncText');
+            const wrap = document.getElementById('syncStatus');
+            const banner = document.getElementById('rulesErrorBanner');
+
+            if (mode === 'live') {
+                isLiveSync = true;
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 live-dot';
+                wrap.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600';
+                text.textContent = 'Live Sync';
+                banner.classList.add('hidden');
+            } else if (mode === 'rules') {
+                isLiveSync = false;
+                dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+                wrap.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-rose-600';
+                text.textContent = 'Rules Error';
+                banner.classList.remove('hidden');
+            } else {
+                isLiveSync = false;
+                dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+                wrap.className = 'flex items-center gap-1.5 text-[11px] font-semibold text-amber-600';
+                text.textContent = 'Local Mode';
+                banner.classList.add('hidden');
+            }
+        }
+
+        // ------------------------------------------
+        // FIREBASE CONFIG PARSER & CONNECT
+        // ------------------------------------------
+        function getSavedFirebaseConfig() {
+            if (localStorage.getItem(LS_MODE_KEY) === '1') return null;
+            try {
+                const saved = localStorage.getItem(LS_CONFIG_KEY);
+                if (saved) return JSON.parse(saved);
+            } catch (e) {}
+            return DEFAULT_FIREBASE_CONFIG;
+        }
+
+        function parseConfigText(rawText) {
+            let cleaned = rawText.trim();
+            // Strip "const firebaseConfig =" or trailing semicolon
+            cleaned = cleaned.replace(/^(const|let|var)\s+firebaseConfig\s*=\s*/i, '').replace(/;\s*$/, '');
+            // Convert JS object keys to valid JSON if needed
+            const jsonLike = cleaned.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":').replace(/'/g, '"');
+            const parsed = JSON.parse(jsonLike);
+            if (!parsed || !parsed.apiKey || !parsed.projectId) {
+                throw new Error("Invalid firebaseConfig");
+            }
+            return parsed;
+        }
+
+        function cleanupListeners() {
+            if (unsubDrivers) { unsubDrivers(); unsubDrivers = null; }
+            if (unsubCustomers) { unsubCustomers(); unsubCustomers = null; }
+            if (unsubCommissions) { unsubCommissions(); unsubCommissions = null; }
+        }
+
+        async function connectFirebase(config) {
+            cleanupListeners();
+            if (!config) {
+                db = null;
+                setStatusBadge('local');
+                renderAll();
+                return;
+            }
+
+            try {
+                for (const app of getApps()) {
+                    await deleteApp(app);
+                }
+                const app = initializeApp(config);
+                db = getFirestore(app);
+
+                let rulesErrorShown = false;
+                const handleSnapshotError = (err) => {
+                    console.error("Firestore snapshot error:", err);
+                    setStatusBadge('rules');
+                    if (!rulesErrorShown) {
+                        rulesErrorShown = true;
+                        showToast("Firestore Rules Error! Banner dekhein.");
+                    }
+                };
+
+                unsubDrivers = onSnapshot(collection(db, 'drivers'), (snap) => {
+                    const list = [];
+                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    drivers = list;
+                    saveLocalCache();
+                    setStatusBadge('live');
+                    renderAll();
+                }, handleSnapshotError);
+
+                unsubCustomers = onSnapshot(collection(db, 'customers'), (snap) => {
+                    const list = [];
+                    snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+                    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    customers = list;
+                    saveLocalCache();
+                    setStatusBadge('live');
+                    renderAll();
+                }, handleSnapshotError);
+
+                unsubCommissions = onSnapshot(collection(db, 'commissions'), (snap) => {
+                    const map = {};
+                    snap.forEach(d => { map[d.id] = d.data(); });
+                    commissions = map;
+                    saveLocalCache();
+                    setStatusBadge('live');
+                    renderGallery();
+                }, handleSnapshotError);
+
+            } catch (err) {
+                console.error("Firebase init failed:", err);
+                setStatusBadge('local');
+            }
+        }
+
+        window.openFirebaseModal = function() {
+            const cfg = getSavedFirebaseConfig() || DEFAULT_FIREBASE_CONFIG;
+            document.getElementById('firebaseConfigInput').value = JSON.stringify(cfg, null, 2);
+            document.getElementById('modalFirebase').classList.remove('hidden');
+        };
+
+        window.connectFirebaseFromModal = async function() {
+            const raw = document.getElementById('firebaseConfigInput').value;
+            try {
+                const cfg = parseConfigText(raw);
+                localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(cfg));
+                localStorage.removeItem(LS_MODE_KEY);
+                closeModal('modalFirebase');
+                showToast("Firebase se connect ho raha hai...");
+                await connectFirebase(cfg);
+            } catch (e) {
+                showToast("Config galat hai! apiKey aur projectId check karein.");
+            }
+        };
+
+        window.disconnectFirebaseToLocal = async function() {
+            localStorage.setItem(LS_MODE_KEY, '1');
+            closeModal('modalFirebase');
+            await connectFirebase(null);
+            showToast("Local Mode active");
+        };
+
+        // ------------------------------------------
+        // PHOTO COMPRESSION (max 640px, JPEG 0.65)
+        // ------------------------------------------
+        window.handlePhotoCapture = function(input, type) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                const img = new Image();
+                img.onload = function() {
+                    const maxW = 640;
+                    let w = img.width;
+                    let h = img.height;
+                    if (w > maxW) {
+                        h = Math.round((h * maxW) / w);
+                        w = maxW;
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, w, h);
+                    const compressed = canvas.toDataURL('image/jpeg', 0.65);
+
+                    if (type === 'driver') {
+                        tempDriverPhoto = compressed;
+                        document.getElementById('driverPhotoPreviewBox').innerHTML =
+                            `<img src="${compressed}" class="w-full h-full object-cover">`;
+                    } else {
+                        tempCustomerPhoto = compressed;
+                        document.getElementById('customerPhotoPreviewBox').innerHTML =
+                            `<img src="${compressed}" class="w-full h-full object-cover">`;
+                    }
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        // ------------------------------------------
+        // CRUD: DRIVERS & CUSTOMERS
+        // ------------------------------------------
+        window.openAddDriverModal = function() {
+            tempDriverPhoto = '';
+            document.getElementById('driverCameraInput').value = '';
+            document.getElementById('driverNameInput').value = '';
+            document.getElementById('driverPhoneInput').value = '';
+            document.getElementById('driverNoteInput').value = '';
+            document.getElementById('driverPhotoPreviewBox').innerHTML = `
+                <i class="fa-solid fa-camera text-3xl text-blue-600 mb-2"></i>
+                <span class="text-sm font-bold text-blue-700">Rear Camera Se Photo Click Karein</span>
+                <span class="text-[11px] text-blue-500 mt-0.5">Auto compress (max 640px)</span>
+            `;
+            document.getElementById('modalAddDriver').classList.remove('hidden');
+        };
+
+        window.saveDriver = async function() {
+            const id = 'drv_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const record = {
+                id,
+                name: document.getElementById('driverNameInput').value.trim(),
+                phone: document.getElementById('driverPhoneInput').value.trim(),
+                note: document.getElementById('driverNoteInput').value.trim(),
+                photo: tempDriverPhoto || '',
+                createdAt: Date.now()
+            };
+
+            drivers.unshift(record);
+            saveLocalCache();
+            closeModal('modalAddDriver');
+            renderAll();
+            showToast("Driver / Guide save ho gaya");
+
+            if (db && isLiveSync) {
+                try {
+                    await setDoc(doc(db, 'drivers', id), record);
+                } catch (e) {
+                    setStatusBadge('rules');
+                }
+            }
+        };
+
+        window.openDriverDetail = function(driverId) {
+            selectedDriverId = driverId;
+            renderDriverDetailModal();
+            document.getElementById('modalDriverDetail').classList.remove('hidden');
+        };
+
+        function renderDriverDetailModal() {
+            const d = drivers.find(x => x.id === selectedDriverId);
+            if (!d) return;
+
+            const avatar = document.getElementById('detailDriverAvatar');
+            avatar.innerHTML = d.photo
+                ? `<img src="${d.photo}" class="w-full h-full object-cover cursor-pointer" onclick="viewPhoto('${d.photo}')">`
+                : `<i class="fa-solid fa-user text-slate-400 text-xl"></i>`;
+
+            document.getElementById('detailDriverName').textContent = d.name || 'Unnamed Driver / Guide';
+            const meta = [d.phone, d.note].filter(Boolean).join(' • ') || 'Optional details skipped';
+            document.getElementById('detailDriverMeta').textContent = meta;
+
+            const linked = customers.filter(c => c.driverId === d.id);
+            document.getElementById('detailCustomersTitle').textContent = `Iske Sath Aaye Customers (${linked.length})`;
+
+            const listEl = document.getElementById('detailCustomersList');
+            if (linked.length === 0) {
+                listEl.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-xs text-slate-400 border border-dashed border-slate-300">Abhi is driver ke sath koi customer link nahi hai.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = linked.map(c => `
+                <div class="bg-white rounded-2xl p-3 border border-slate-200 flex items-center gap-3 shadow-sm">
+                    ${c.photo
+                        ? `<img src="${c.photo}" onclick="viewPhoto('${c.photo}')" class="w-14 h-14 rounded-xl object-cover shrink-0 cursor-pointer">`
+                        : `<div class="w-14 h-14 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center shrink-0"><i class="fa-solid fa-user"></i></div>`}
+                    <div class="flex-1 min-w-0">
+                        <p class="font-bold text-sm text-slate-900 truncate">${escapeHtml(c.name || 'Unnamed Customer')}</p>
+                        ${c.note ? `<p class="text-xs text-slate-500 truncate">${escapeHtml(c.note)}</p>` : ''}
+                    </div>
+                    <button onclick="deleteCustomer('${c.id}', event)" class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center active:scale-95">
+                        <i class="fa-solid fa-trash-can text-xs"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        window.openAddCustomerModal = function(preselectedDriverId) {
+            tempCustomerPhoto = '';
+            document.getElementById('customerCameraInput').value = '';
+            document.getElementById('customerNameInput').value = '';
+            document.getElementById('customerNoteInput').value = '';
+            document.getElementById('customerPhotoPreviewBox').innerHTML = `
+                <i class="fa-solid fa-camera text-3xl text-emerald-600 mb-2"></i>
+                <span class="text-sm font-bold text-emerald-700">Rear Camera Se Photo Click Karein</span>
+                <span class="text-[11px] text-emerald-500 mt-0.5">Auto compress (max 640px)</span>
+            `;
+
+            const sel = document.getElementById('customerDriverSelect');
+            sel.innerHTML = `<option value="">-- Koi Driver Link Nahi (Optional) --</option>` +
+                drivers.map(d => `<option value="${d.id}">${escapeHtml(d.name || 'Unnamed Driver')} ${d.phone ? '(' + escapeHtml(d.phone) + ')' : ''}</option>`).join('');
+            sel.value = preselectedDriverId || '';
+
+            document.getElementById('modalAddCustomer').classList.remove('hidden');
+        };
+
+        window.saveCustomer = async function() {
+            const id = 'cus_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            const driverId = document.getElementById('customerDriverSelect').value || '';
+            const record = {
+                id,
+                driverId,
+                name: document.getElementById('customerNameInput').value.trim(),
+                note: document.getElementById('customerNoteInput').value.trim(),
+                photo: tempCustomerPhoto || '',
+                createdAt: Date.now()
+            };
+
+            customers.unshift(record);
+            saveLocalCache();
+            closeModal('modalAddCustomer');
+            renderAll();
+            showToast("Customer save ho gaya");
+
+            if (db && isLiveSync) {
+                try {
+                    await setDoc(doc(db, 'customers', id), record);
+                } catch (e) {
+                    setStatusBadge('rules');
+                }
+            }
+        };
+
+        window.deleteDriver = async function(id, ev) {
+            if (ev) ev.stopPropagation();
+            drivers = drivers.filter(d => d.id !== id);
+            delete commissions['driver_' + id];
+            saveLocalCache();
+            if (selectedDriverId === id) closeModal('modalDriverDetail');
+            renderAll();
+            showToast("Driver delete ho gaya");
+
+            if (db && isLiveSync) {
+                try {
+                    await deleteDoc(doc(db, 'drivers', id));
+                    await deleteDoc(doc(db, 'commissions', 'driver_' + id));
+                } catch (e) {
+                    setStatusBadge('rules');
+                }
+            }
+        };
+
+        window.deleteCustomer = async function(id, ev) {
+            if (ev) ev.stopPropagation();
+            customers = customers.filter(c => c.id !== id);
+            delete commissions['customer_' + id];
+            saveLocalCache();
+            renderAll();
+            showToast("Customer delete ho gaya");
+
+            if (db && isLiveSync) {
+                try {
+                    await deleteDoc(doc(db, 'customers', id));
+                    await deleteDoc(doc(db, 'commissions', 'customer_' + id));
+                } catch (e) {
+                    setStatusBadge('rules');
+                }
+            }
+        };
+
+        // ------------------------------------------
+        // COMMISSIONS MAP (Rate, %, Commission)
+        // ------------------------------------------
+        window.onCommissionChange = function(key) {
+            const rateEl = document.getElementById('rate_' + key);
+            const pctEl = document.getElementById('pct_' + key);
+            const outEl = document.getElementById('out_' + key);
+
+            const rate = parseFloat(rateEl.value) || 0;
+            const percent = parseFloat(pctEl.value) || 0;
+            const commission = (rate * percent) / 100;
+
+            outEl.textContent = '₹' + formatNum(commission);
+            commissions[key] = { rate, percent, commission, updatedAt: Date.now() };
+            saveLocalCache();
+            updateTotals();
+
+            clearTimeout(saveTimers[key]);
+            saveTimers[key] = setTimeout(async () => {
+                if (db && isLiveSync) {
+                    try {
+                        await setDoc(doc(db, 'commissions', key), commissions[key]);
+                    } catch (e) {
+                        setStatusBadge('rules');
+                    }
+                }
+            }, 350);
+        };
+
+        function updateTotals() {
+            let totalRate = 0;
+            let totalComm = 0;
+            Object.values(commissions).forEach(entry => {
+                const r = parseFloat(entry?.rate) || 0;
+                const p = parseFloat(entry?.percent) || 0;
+                totalRate += r;
+                totalComm += (r * p) / 100;
+            });
+            document.getElementById('summaryTotalRate').textContent = '₹' + formatNum(totalRate);
+            document.getElementById('summaryTotalCommission').textContent = '₹' + formatNum(totalComm);
+        }
+
+        // ------------------------------------------
+        // RENDERING
+        // ------------------------------------------
+        function renderAll() {
+            renderDrivers();
+            renderCustomersTab();
+            renderGallery();
+            if (selectedDriverId && !document.getElementById('modalDriverDetail').classList.contains('hidden')) {
+                renderDriverDetailModal();
+            }
+        }
+
+        window.renderDrivers = function() {
+            const q = (document.getElementById('driverSearchInput').value || '').trim().toLowerCase();
+            const list = drivers.filter(d =>
+                !q ||
+                (d.name || '').toLowerCase().includes(q) ||
+                (d.phone || '').toLowerCase().includes(q) ||
+                (d.note || '').toLowerCase().includes(q)
+            );
+            document.getElementById('driversCountLabel').textContent = `All Drivers / Guides (${list.length})`;
+
+            const container = document.getElementById('driversListContainer');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-400">Koi Driver / Guide nahi mila. "+ Add" se photo click karein.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(d => {
+                const count = customers.filter(c => c.driverId === d.id).length;
+                return `
+                    <div onclick="openDriverDetail('${d.id}')" class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3.5 cursor-pointer hover:border-blue-300 transition">
+                        ${d.photo
+                            ? `<img src="${d.photo}" class="w-16 h-16 rounded-2xl object-cover shrink-0">`
+                            : `<div class="w-16 h-16 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 text-xl"><i class="fa-solid fa-user-tie"></i></div>`}
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h4 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(d.name || 'Unnamed Driver / Guide')}</h4>
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">${count} Customer</span>
+                            </div>
+                            ${d.phone ? `<p class="text-xs text-slate-500 mt-0.5"><i class="fa-solid fa-phone mr-1 text-[10px]"></i>${escapeHtml(d.phone)}</p>` : ''}
+                            ${d.note ? `<p class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(d.note)}</p>` : ''}
+                        </div>
+                        <button onclick="deleteDriver('${d.id}', event)" class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 active:scale-95">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.renderCustomersTab = function() {
+            const q = (document.getElementById('customerSearchInput').value || '').trim().toLowerCase();
+            const driverMap = new Map(drivers.map(d => [d.id, d]));
+
+            const list = customers.filter(c => {
+                const drv = driverMap.get(c.driverId);
+                const dName = (drv?.name || '').toLowerCase();
+                return !q ||
+                    (c.name || '').toLowerCase().includes(q) ||
+                    (c.note || '').toLowerCase().includes(q) ||
+                    dName.includes(q);
+            });
+
+            document.getElementById('customersCountLabel').textContent = `All Customers (${list.length})`;
+            const container = document.getElementById('customersTabContainer');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-400">Koi Customer nahi mila.</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(c => {
+                const drv = driverMap.get(c.driverId);
+                const badge = drv
+                    ? `<button onclick="openDriverDetail('${drv.id}'); event.stopPropagation();" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 hover:bg-blue-200 transition">Driver: ${escapeHtml(drv.name || 'Linked')}</button>`
+                    : `<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-500">No Driver</span>`;
+
+                return `
+                    <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-3.5">
+                        ${c.photo
+                            ? `<img src="${c.photo}" onclick="viewPhoto('${c.photo}')" class="w-16 h-16 rounded-2xl object-cover shrink-0 cursor-pointer">`
+                            : `<div class="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-500 flex items-center justify-center shrink-0 text-xl"><i class="fa-solid fa-user"></i></div>`}
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h4 class="font-bold text-slate-900 text-sm truncate">${escapeHtml(c.name || 'Unnamed Customer')}</h4>
+                                ${badge}
+                            </div>
+                            ${c.note ? `<p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(c.note)}</p>` : ''}
+                        </div>
+                        <button onclick="deleteCustomer('${c.id}', event)" class="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0 active:scale-95">
+                            <i class="fa-solid fa-trash-can text-xs"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.setGalleryFilter = function(filter) {
+            galleryFilter = filter;
+            ['all', 'drivers', 'customers'].forEach(f => {
+                const btn = document.getElementById('filter' + f.charAt(0).toUpperCase() + f.slice(1));
+                if (f === filter) {
+                    btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white shrink-0 transition';
+                } else {
+                    btn.className = 'px-3.5 py-2 rounded-xl text-xs font-bold bg-white text-slate-600 border border-slate-200 shrink-0 transition';
+                }
+            });
+            renderGallery();
+        };
+
+        function renderGallery() {
+            updateTotals();
+            const driverMap = new Map(drivers.map(d => [d.id, d]));
+            const items = [];
+
+            if (galleryFilter === 'all' || galleryFilter === 'drivers') {
+                drivers.forEach(d => items.push({
+                    key: 'driver_' + d.id,
+                    role: 'DRIVER / GUIDE',
+                    badgeClass: 'bg-blue-600 text-white',
+                    name: d.name || 'Unnamed Driver',
+                    linkedText: '',
+                    photo: d.photo,
+                    createdAt: d.createdAt || 0,
+                    onDelete: `deleteDriver('${d.id}', event)`
+                }));
+            }
+            if (galleryFilter === 'all' || galleryFilter === 'customers') {
+                customers.forEach(c => {
+                    const drv = driverMap.get(c.driverId);
+                    items.push({
+                        key: 'customer_' + c.id,
+                        role: 'CUSTOMER',
+                        badgeClass: 'bg-emerald-600 text-white',
+                        name: c.name || 'Unnamed Customer',
+                        linkedText: drv ? `Driver: ${drv.name || 'Linked'}` : '',
+                        photo: c.photo,
+                        createdAt: c.createdAt || 0,
+                        onDelete: `deleteCustomer('${c.id}', event)`
+                    });
+                });
+            }
+
+            items.sort((a, b) => b.createdAt - a.createdAt);
+            const grid = document.getElementById('galleryGrid');
+
+            if (items.length === 0) {
+                grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-8 text-center border border-dashed border-slate-300 text-xs text-slate-400">Abhi koi photo nahi hai.</div>`;
+                return;
+            }
+
+            grid.innerHTML = items.map(it => {
+                const entry = commissions[it.key] || { rate: '', percent: '', commission: 0 };
+                const rateVal = entry.rate ? entry.rate : '';
+                const pctVal = entry.percent ? entry.percent : '';
+                const calcComm = ((parseFloat(entry.rate) || 0) * (parseFloat(entry.percent) || 0)) / 100;
+
+                return `
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                        <div class="relative h-44 bg-slate-100">
+                            ${it.photo
+                                ? `<img src="${it.photo}" onclick="viewPhoto('${it.photo}')" class="w-full h-full object-cover cursor-pointer">`
+                                : `<div class="w-full h-full flex items-center justify-center text-slate-300 text-4xl"><i class="fa-solid fa-image"></i></div>`}
+                            <span class="absolute top-2 left-2 ${it.badgeClass} text-[10px] font-extrabold px-2 py-0.5 rounded-lg shadow">${it.role}</span>
+                            <button onclick="${it.onDelete}" class="absolute top-2 right-2 w-8 h-8 rounded-lg bg-white/90 text-rose-600 shadow flex items-center justify-center active:scale-95">
+                                <i class="fa-solid fa-trash-can text-xs"></i>
+                            </button>
+                        </div>
+                        <div class="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
+                            <div>
+                                <p class="font-bold text-sm text-slate-900 truncate">${escapeHtml(it.name)}</p>
+                                ${it.linkedText ? `<p class="text-[11px] font-semibold text-blue-600 truncate">${escapeHtml(it.linkedText)}</p>` : ''}
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-400">Rate (₹)</label>
+                                    <input id="rate_${it.key}" type="number" inputmode="decimal" value="${rateVal}" oninput="onCommissionChange('${it.key}')" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-slate-400">Comm (%)</label>
+                                    <input id="pct_${it.key}" type="number" inputmode="decimal" value="${pctVal}" oninput="onCommissionChange('${it.key}')" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-500">
+                                </div>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5 flex items-center justify-between">
+                                <span class="text-[11px] font-bold text-emerald-700">Commission</span>
+                                <span id="out_${it.key}" class="text-sm font-extrabold text-emerald-800">₹${formatNum(calcComm)}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ------------------------------------------
+        // TABS, MODALS, BACKUP & UTILITIES
+        // ------------------------------------------
+        window.switchTab = function(tab) {
+            currentTab = tab;
+            document.getElementById('tabDrivers').classList.toggle('hidden', tab !== 'drivers');
+            document.getElementById('tabCustomers').classList.toggle('hidden', tab !== 'customers');
+            document.getElementById('tabGallery').classList.toggle('hidden', tab !== 'gallery');
+
+            const activeCls = 'flex flex-col items-center justify-center py-2 rounded-2xl text-blue-600 bg-blue-50 font-bold text-xs transition';
+            const idleCls = 'flex flex-col items-center justify-center py-2 rounded-2xl text-slate-500 hover:bg-slate-50 font-semibold text-xs transition';
+
+            document.getElementById('navDrivers').className = tab === 'drivers' ? activeCls : idleCls;
+            document.getElementById('navCustomers').className = tab === 'customers' ? activeCls : idleCls;
+            document.getElementById('navGallery').className = tab === 'gallery' ? activeCls : idleCls;
+
+            if (tab === 'gallery') renderGallery();
+        };
+
+        window.closeModal = function(id) {
+            document.getElementById(id).classList.add('hidden');
+        };
+
+        window.viewPhoto = function(src) {
+            document.getElementById('fullPhotoImg').src = src;
+            document.getElementById('modalPhotoViewer').classList.remove('hidden');
+        };
+
+        window.openBackupModal = function() {
+            document.getElementById('modalBackup').classList.remove('hidden');
+        };
+
+        window.exportBackupJSON = function() {
+            const payload = { exportedAt: new Date().toISOString(), drivers, customers, commissions };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `commission-tracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast("Backup download ho gaya");
+        };
+
+        window.importBackupJSON = async function(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            try {
+                const text = await file.text();
+                const parsed = JSON.parse(text);
+                if (Array.isArray(parsed.drivers)) {
+                    const map = new Map(drivers.map(d => [d.id, d]));
+                    parsed.drivers.forEach(d => { if (d.id) map.set(d.id, d); });
+                    drivers = Array.from(map.values());
+                }
+                if (Array.isArray(parsed.customers)) {
+                    const map = new Map(customers.map(c => [c.id, c]));
+                    parsed.customers.forEach(c => { if (c.id) map.set(c.id, c); });
+                    customers = Array.from(map.values());
+                }
+                if (parsed.commissions && typeof parsed.commissions === 'object') {
+                    commissions = { ...commissions, ...parsed.commissions };
+                }
+                saveLocalCache();
+                renderAll();
+                closeModal('modalBackup');
+                showToast("Backup import ho gaya");
+
+                if (db && isLiveSync) {
+                    for (const d of drivers) await setDoc(doc(db, 'drivers', d.id), d);
+                    for (const c of customers) await setDoc(doc(db, 'customers', c.id), c);
+                    for (const [k, v] of Object.entries(commissions)) await setDoc(doc(db, 'commissions', k), v);
+                }
+            } catch (e) {
+                showToast("Invalid JSON file");
+            }
+            input.value = '';
+        };
+
+        function formatNum(n) {
+            return Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const el = document.getElementById('toastMsg');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+        }
+
+        // Boot immediately with local cache so UI is never stuck loading
+        loadLocalCache();
+        setStatusBadge('local');
+        renderAll();
+        connectFirebase(getSavedFirebaseConfig());
+    </script>
+</body>
+</html>
